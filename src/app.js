@@ -43,10 +43,37 @@ function list(input) {
   return { code: 0, lines };
 }
 
+function summarizeMonth(month) {
+  const rows = readData('categories').map(category => ({ ...category, spent: 0 }));
+  const byCode = new Map(rows.map(row => [row.code.trim().toLowerCase(), row]));
+  let totalSpent = 0;
+  for (const { category, amount } of transactionsForMonth(month)) {
+    byCode.get(category.trim().toLowerCase()).spent += amount;
+    totalSpent += amount;
+  }
+  const totalLimit = rows.reduce((sum, row) => sum + row.limit, 0);
+  return { rows, totalSpent, totalLimit };
+}
+
+function total(input) {
+  const month = selectMonth(input);
+  if (!month) return { code: 1, errors: ['Tháng không hợp lệ: ' + input] };
+
+  const { rows, totalSpent } = summarizeMonth(month);
+  const lines = rows.map(({ name, spent, limit }) => {
+    const percent = Math.round(spent * 100 / limit);
+    const warning = spent > limit ? ' vượt hạn mức' : '';
+    return `${name}: ${spent.toLocaleString('vi-VN')} / ${money(limit)} (${percent}%)${warning}`;
+  });
+  lines.push(`Tổng: ${money(totalSpent)}`);
+  return { code: 0, lines };
+}
+
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['list', '2026-12'].
 // Trả { code: mã thoát, lines: các dòng in ra màn hình (console.log), errors: các dòng báo lỗi (console.error) }.
 function run(params) {
   if (params[0] === 'list') return list(params[1]);
+  if (params[0] === 'total') return total(params[1]);
   return { code: 1, errors: USAGE };
 }
 
