@@ -53,6 +53,26 @@ function add(args) {
   return { code: 0, lines: [`Đã thêm ${code}: ${formatDate(date)}, ${category.name}, ${money(amount)}`] };
 }
 
+function deleteExpense(input = '') {
+  const { text, key } = normalizeCode(input);
+  if (!text) return { code: 1, errors: ['Cách dùng: node src/app.js delete <mã khoản chi>'] };
+
+  const items = readData('transactions');
+  const index = items.findIndex(item => normalizeCode(item.code).key === key);
+  if (index === -1) return { code: 1, errors: ['Không có khoản chi ' + text] };
+
+  const { code, date } = items[index];
+  const month = date.slice(0, 7);
+  if (month !== selectMonth()) {
+    const label = month.split('-').reverse().join('/');
+    return { code: 1, errors: [`Không xóa được ${code}: khoản chi tháng ${label} đã chốt`] };
+  }
+
+  items.splice(index, 1);
+  writeData('transactions', items);
+  return { code: 0, lines: [`Đã xóa ${code}`] };
+}
+
 function list(input) {
   const month = selectMonth(input);
   if (!month) return { code: 1, errors: ['Tháng không hợp lệ: ' + input] };
@@ -105,6 +125,7 @@ function run(params) {
   if (params[0] === 'add') return add(params.slice(1));
   if (params[0] === 'list') return list(params[1]);
   if (params[0] === 'total') return total(params[1]);
+  if (params[0] === 'delete') return deleteExpense(params[1]);
   return { code: 1, errors: USAGE };
 }
 
