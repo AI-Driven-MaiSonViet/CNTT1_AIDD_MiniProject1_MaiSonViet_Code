@@ -1,6 +1,6 @@
 // Sổ chi tiêu cá nhân. Chạy: node src/app.js <lệnh> [tham số]
 // Hợp đồng các lệnh (kết quả in ra, câu lỗi, mã thoát): docs/contract.md.
-const { today, formatDate, isDate } = require('./dates');
+const { today, formatDate, isDate, daysBetween } = require('./dates');
 const { readData, writeData } = require('./store');
 
 const USAGE = [
@@ -9,6 +9,7 @@ const USAGE = [
   '  node src/app.js list [YYYY-MM]                                 các khoản chi của tháng',
   '  node src/app.js total [YYYY-MM]                                tổng theo danh mục so với hạn mức',
   '  node src/app.js delete <mã khoản chi>                          xóa một khoản chi của tháng này',
+  '  node src/app.js remaining [mã danh mục]                        ngân sách còn lại và gợi ý mỗi ngày',
 ];
 
 function selectMonth(month = today().slice(0, 7)) {
@@ -105,6 +106,38 @@ function summarizeMonth(month) {
   return { rows, totalSpent, totalLimit };
 }
 
+function remainingLine(name, balance, days) {
+  const status = balance < 0 ? 'vượt' : 'còn';
+  const daily = Math.floor(Math.max(0, balance) / days / 1000) * 1000;
+  return `${name}: ${status} ${money(Math.abs(balance))} | Gợi ý: ${money(daily)}/ngày`;
+}
+
+function remaining(args) {
+  if (args.length > 1) {
+    return { code: 1, errors: ['Cách dùng: node src/app.js remaining [mã danh mục]'] };
+  }
+
+  const date = today();
+  const month = date.slice(0, 7);
+  const { rows, totalSpent, totalLimit } = summarizeMonth(month);
+  let selected = rows;
+  if (args.length === 1) {
+    const { text, key } = normalizeCode(args[0]);
+    selected = rows.filter(row => normalizeCode(row.code).key === key);
+    if (!selected.length) return { code: 1, errors: ['Không có danh mục ' + text] };
+  }
+
+  const nextMonth = new Date(date + 'T00:00:00Z');
+  nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 1);
+  const days = daysBetween(date, nextMonth.toISOString().slice(0, 10));
+  const lines = [`Tháng ${formatDate(date).slice(3)}, còn ${days} ngày`];
+  for (const { name, limit, spent } of selected) {
+    lines.push(remainingLine(name, limit - spent, days));
+  }
+  if (!args.length) lines.push(remainingLine('Tổng', totalLimit - totalSpent, days));
+  return { code: 0, lines };
+}
+
 function total(input) {
   const month = selectMonth(input);
   if (!month) return { code: 1, errors: ['Tháng không hợp lệ: ' + input] };
@@ -126,6 +159,7 @@ function run(params) {
   if (params[0] === 'list') return list(params[1]);
   if (params[0] === 'total') return total(params[1]);
   if (params[0] === 'delete') return deleteExpense(params[1]);
+  if (params[0] === 'remaining') return remaining(params.slice(1));
   return { code: 1, errors: USAGE };
 }
 
