@@ -1,7 +1,7 @@
 // Sổ chi tiêu cá nhân. Chạy: node src/app.js <lệnh> [tham số]
 // Hợp đồng các lệnh (kết quả in ra, câu lỗi, mã thoát): docs/contract.md.
-const { today, formatDate } = require('./dates');
-const { readData } = require('./store');
+const { today, formatDate, isDate } = require('./dates');
+const { readData, writeData } = require('./store');
 
 const USAGE = [
   'Cách dùng:',
@@ -21,6 +21,36 @@ function transactionsForMonth(month) {
 
 function money(amount) {
   return amount.toLocaleString('vi-VN') + ' đ';
+}
+
+function normalizeCode(input) {
+  const text = input.trim();
+  return { text, key: text.toLowerCase() };
+}
+
+function add(args) {
+  if (args.length < 3) {
+    return { code: 1, errors: ['Cách dùng: node src/app.js add <ngày> <số tiền> <mã danh mục> [ghi chú]'] };
+  }
+  const [date, rawAmount, input, ...notes] = args;
+  if (!isDate(date)) return { code: 1, errors: ['Ngày không hợp lệ: ' + date] };
+  if (date > today()) {
+    return { code: 1, errors: ['Không ghi khoản chi cho ngày sau hôm nay: ' + formatDate(date)] };
+  }
+  const amount = Number(rawAmount);
+  if (!/^\d+$/.test(rawAmount) || !Number.isInteger(amount) || amount <= 0) {
+    return { code: 1, errors: ['Số tiền không hợp lệ: ' + rawAmount] };
+  }
+  const { text, key } = normalizeCode(input);
+  const category = readData('categories').find(item => normalizeCode(item.code).key === key);
+  if (!category) return { code: 1, errors: ['Không có danh mục ' + text] };
+
+  const items = readData('transactions');
+  const maxId = items.reduce((max, item) => Math.max(max, Number(item.code.trim().slice(2))), 0);
+  const code = 'GD' + String(maxId + 1).padStart(3, '0');
+  items.push({ code, date, category: category.code, amount, note: notes.join(' ') });
+  writeData('transactions', items);
+  return { code: 0, lines: [`Đã thêm ${code}: ${formatDate(date)}, ${category.name}, ${money(amount)}`] };
 }
 
 function list(input) {
@@ -72,6 +102,7 @@ function total(input) {
 // Chạy một lệnh. params: mảng chữ sau "node src/app.js", ví dụ ['list', '2026-12'].
 // Trả { code: mã thoát, lines: các dòng in ra màn hình (console.log), errors: các dòng báo lỗi (console.error) }.
 function run(params) {
+  if (params[0] === 'add') return add(params.slice(1));
   if (params[0] === 'list') return list(params[1]);
   if (params[0] === 'total') return total(params[1]);
   return { code: 1, errors: USAGE };
